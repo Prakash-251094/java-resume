@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Spring Data JPA — Interview Prep</title>
+  <style>
+    @page { size: A4; margin: 16mm 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: #1a1a1a;
+      font: 11.5px/1.45 "Segoe UI", Calibri, Arial, sans-serif;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      color: #1b365d;
+      border-bottom: 3px solid #1b365d;
+      padding-bottom: 8px;
+    }
+    .meta { color: #555; margin: 0 0 16px; font-size: 11px; }
+    h2 {
+      margin: 18px 0 8px;
+      font-size: 14.5px;
+      color: #1b365d;
+      border-bottom: 1px solid #c5cdd6;
+      padding-bottom: 3px;
+      page-break-after: avoid;
+    }
+    h3 {
+      margin: 12px 0 6px;
+      font-size: 12.5px;
+      color: #243f66;
+      page-break-after: avoid;
+    }
+    p { margin: 0 0 8px; }
+    ul, ol { margin: 0 0 8px; padding-left: 18px; }
+    li { margin-bottom: 3px; }
+    .box {
+      background: #f4f7fb;
+      border-left: 4px solid #1b365d;
+      padding: 8px 10px;
+      margin: 8px 0 12px;
+    }
+    .warn {
+      background: #fff8e8;
+      border-left: 4px solid #c47b00;
+      padding: 8px 10px;
+      margin: 8px 0 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 12px;
+      font-size: 11px;
+    }
+    th, td {
+      border: 1px solid #c5cdd6;
+      padding: 5px 7px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #1b365d; color: #fff; }
+    tr:nth-child(even) td { background: #f6f8fb; }
+    code, pre {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 10.5px;
+    }
+    code { background: #eef2f7; padding: 0 3px; }
+    pre {
+      background: #1b2433;
+      color: #e8eef5;
+      padding: 10px 12px;
+      overflow: hidden;
+      margin: 6px 0 10px;
+      white-space: pre-wrap;
+      page-break-inside: avoid;
+    }
+    .q { font-weight: 700; color: #1b365d; }
+    .page-break { page-break-before: always; }
+    .footer-note { color: #666; font-size: 10px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Spring Data JPA — Interview Prep</h1>
+  <p class="meta">Prakash Kumar Behera · mapped to resume: Spring Data JPA / Hibernate on MySQL, SQL tuning, short transactions around county I/O · First American tax-inquiry platform</p>
+
+  <h2>1. What interviewers mean by this keyword</h2>
+  <p><strong>JPA</strong> is a specification (API) for mapping Java objects to relational tables. <strong>Hibernate</strong> is the most common JPA implementation (the engine that generates SQL). <strong>Spring Data JPA</strong> is a Spring layer on top: you declare a repository interface, Spring generates the implementation, and you get pagination, query methods, and transaction integration with Spring.</p>
+  <div class="box">
+    <strong>One-line answer:</strong> “JPA is the API, Hibernate is the provider, Spring Data JPA is the repository abstraction that I used to persist tax jobs and certificate results on MySQL.”
+  </div>
+  <table>
+    <tr><th>Layer</th><th>Role</th><th>You say in interview</th></tr>
+    <tr><td>JPA</td><td>Interfaces: EntityManager, annotations</td><td>Standard, portable mapping</td></tr>
+    <tr><td>Hibernate</td><td>SQL generation, cache, dirty checking</td><td>Actual persistence provider</td></tr>
+    <tr><td>Spring Data JPA</td><td>JpaRepository, @Query, paging</td><td>Less boilerplate, Spring transactions</td></tr>
+    <tr><td>MySQL</td><td>Source of truth for jobs/results</td><td>SQL tuning still required</td></tr>
+  </table>
+
+  <h2>2. How this maps to your resume (must sound real)</h2>
+  <p>Your bullet: <em>Persisted jobs and tax results with Spring Data JPA/Hibernate on MySQL, including SQL development and query tuning; kept transactions short around county I/O.</em></p>
+  <ul>
+    <li><strong>Jobs table:</strong> scrape/certificate job id, county, status, timestamps, retry count, error message.</li>
+    <li><strong>Tax / certificate result:</strong> parcel/account identifiers, amounts, due dates, raw payload reference, status.</li>
+    <li><strong>County I/O outside the DB transaction:</strong> HTTP/Selenium/vendor call can take seconds. Do not hold a DB connection or row lock while waiting on a county site.</li>
+    <li><strong>Pattern:</strong> open short TX → mark job RUNNING → commit. Call county. Open another short TX → save result / mark DONE or FAILED.</li>
+  </ul>
+  <div class="warn"><strong>If they probe:</strong> “We never wrapped Selenium or HTTP client calls in @Transactional. That would pin connections, risk timeouts, and block other jobs.”</div>
+
+  <h2>3. Core building blocks</h2>
+  <h3>Entity</h3>
+  <p>A class mapped to a table. Must have an <code>@Id</code>. Prefer a surrogate key (<code>Long</code> / UUID) plus unique business keys (job number, county + parcel).</p>
+  <pre>@Entity
+@Table(name = "tax_job")
+public class TaxJob {
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+
+  @Column(nullable = false, length = 64)
+  private String countyCode;
+
+  @Enumerated(EnumType.STRING)
+  private JobStatus status;
+
+  @Column(nullable = false)
+  private Instant createdAt;
+
+  @Version
+  private Long version;  // optimistic lock for concurrent workers
+}</pre>
+  <ul>
+    <li><code>IDENTITY</code> — MySQL AUTO_INCREMENT; simple; insert happens immediately on persist.</li>
+    <li><code>SEQUENCE</code> — better batching on some DBs; MySQL 8 can use sequences; many MySQL apps still use IDENTITY.</li>
+    <li><code>@Version</code> — optimistic locking: concurrent updates throw <code>OptimisticLockException</code>.</li>
+    <li>Prefer <code>EnumType.STRING</code> so ordinal changes do not corrupt data.</li>
+  </ul>
+
+  <h3>Persistence context (1st-level cache)</h3>
+  <p>While a transaction is open, Hibernate keeps loaded entities in memory. Same id loaded twice in one TX → same Java object. On commit, Hibernate <strong>flushes</strong> dirty entities (UPDATE/INSERT/DELETE). This is why changing a field on a managed entity is enough — you often do not call <code>save()</code> again.</p>
+
+  <h3>Repository</h3>
+  <pre>public interface TaxJobRepository extends JpaRepository&lt;TaxJob, Long&gt; {
+  Optional&lt;TaxJob&gt; findByIdAndStatus(Long id, JobStatus status);
+  List&lt;TaxJob&gt; findByCountyCodeAndStatus(String county, JobStatus status);
+  Page&lt;TaxJob&gt; findByStatus(JobStatus status, Pageable pageable);
+}</pre>
+  <table>
+    <tr><th>Interface</th><th>Gives you</th></tr>
+    <tr><td>CrudRepository</td><td>save, findById, findAll, delete</td></tr>
+    <tr><td>PagingAndSortingRepository</td><td>Pageable, Sort</td></tr>
+    <tr><td>JpaRepository</td><td>flush, batch delete, List return types — <strong>this is what you use</strong></td></tr>
+  </table>
+
+  <h2>4. Query styles (interviewers love this list)</h2>
+  <ol>
+    <li><strong>Derived query methods</strong> — <code>findByCountyCodeAndStatus</code>. Spring parses the method name. Fine for 2–3 fields. Ugly and error-prone when too long.</li>
+    <li><strong>JPQL @Query</strong> — object-oriented SQL against entities. Portable, uses entity names and fields.</li>
+    <li><strong>Native SQL @Query</strong> — real MySQL when you need hints, joins Hibernate cannot express well, or proven tuned SQL.</li>
+    <li><strong>Criteria / Specification</strong> — dynamic filters (county + date range + status) without string concatenation.</li>
+    <li><strong>Querydsl / Query by Example</strong> — know they exist; Specification is enough for most interviews.</li>
+  </ol>
+  <pre>@Query("select j from TaxJob j where j.status = :status and j.createdAt &lt; :cutoff")
+List&lt;TaxJob&gt; findStale(@Param("status") JobStatus status, @Param("cutoff") Instant cutoff);
+
+@Query(value = "SELECT * FROM tax_job WHERE status = ?1 ORDER BY created_at LIMIT ?2",
+       nativeQuery = true)
+List&lt;TaxJob&gt; pickBatch(String status, int limit);</pre>
+  <div class="box"><strong>When native SQL:</strong> pagination in MySQL, index-backed filters, EXPLAIN-proven queries, reports. Always name columns; native queries bypass some JPA safety.</div>
+
+  <h2>5. Relationships (keep it practical)</h2>
+  <table>
+    <tr><th>Mapping</th><th>Typical use in your domain</th><th>Owner side</th></tr>
+    <tr><td>@ManyToOne</td><td>TaxResult → TaxJob</td><td>the many side (FK on result table)</td></tr>
+    <tr><td>@OneToMany</td><td>TaxJob → List of results</td><td>mappedBy on OneToMany; FK lives on child</td></tr>
+    <tr><td>@OneToOne</td><td>Job ↔ latest screenshot metadata</td><td>FK on one of the tables</td></tr>
+    <tr><td>@ManyToMany</td><td>avoid unless a real join table exists</td><td>join table</td></tr>
+  </table>
+  <pre>@ManyToOne(fetch = FetchType.LAZY, optional = false)
+@JoinColumn(name = "job_id")
+private TaxJob job;
+
+@OneToMany(mappedBy = "job", cascade = CascadeType.ALL, orphanRemoval = true)
+private List&lt;TaxResult&gt; results = new ArrayList&lt;&gt;();</pre>
+  <ul>
+    <li><strong>Default fetch:</strong> ManyToOne/OneToOne = EAGER (often a trap). OneToMany/ManyToMany = LAZY.</li>
+    <li><strong>Always set ManyToOne to LAZY</strong> unless you truly need the parent every time.</li>
+    <li><strong>Cascade:</strong> ALL on parent→children is OK for a job that owns its result rows. Do not cascade from child to a shared parent.</li>
+    <li><strong>orphanRemoval:</strong> removing from the collection deletes the child row.</li>
+  </ul>
+
+  <h2>6. Lazy loading, N+1, and Open Session in View</h2>
+  <p><strong>Lazy:</strong> collection/proxy is loaded on first access. If the persistence context is already closed → <code>LazyInitializationException</code>.</p>
+  <p><strong>N+1:</strong> 1 query for 50 jobs + 50 queries for each job’s results. Classic production issue.</p>
+  <p><strong>Fixes:</strong></p>
+  <ul>
+    <li><code>join fetch</code> in JPQL: <code>select j from TaxJob j join fetch j.results where j.id = :id</code></li>
+    <li><code>@EntityGraph(attributePaths = "results")</code> on a repository method</li>
+    <li>DTO / interface projection — load only columns the API needs</li>
+    <li>batch size: <code>@BatchSize</code> or <code>hibernate.default_batch_fetch_size</code> (helps, does not replace a proper fetch)</li>
+  </ul>
+  <div class="warn"><strong>OSIV (Open Session in View):</strong> Spring Boot often enables it so lazy load works in the web layer. Convenient, hides N+1 until production. Prefer fetch joins / DTO in the service, not lazy access in the controller after TX ends.</div>
+
+  <h2>7. Transactions — the line on your resume</h2>
+  <p><code>@Transactional</code> on the <strong>service</strong> (public methods). Spring proxy starts TX before the method, commits on success, rolls back on runtime exceptions (by default not on checked exceptions unless <code>rollbackFor</code>).</p>
+  <table>
+    <tr><th>Rule</th><th>Why</th></tr>
+    <tr><td>Public method, call from another bean</td><td>Self-invocation <code>this.save()</code> skips the proxy</td></tr>
+    <tr><td>Read-only for queries: <code>@Transactional(readOnly = true)</code></td><td>Hint: skip dirty checking / flush</td></tr>
+    <tr><td>Never include HTTP/Selenium inside TX</td><td>Connection pool exhaustion, long locks</td></tr>
+    <tr><td>One TX = one unit of DB work</td><td>Job state change OR result insert, not “call county”</td></tr>
+    <tr><td>REQUIRED is default</td><td>Join existing TX or start one</td></tr>
+    <tr><td>REQUIRES_NEW</td><td>Audit/log that must commit even if parent rolls back — use sparingly</td></tr>
+  </table>
+  <pre>@Transactional
+public void markRunning(Long jobId) {
+  TaxJob job = repo.findById(jobId).orElseThrow();
+  job.setStatus(JobStatus.RUNNING);
+  job.setStartedAt(Instant.now());
+} // commit here — county call happens AFTER this method returns
+
+public void process(Long jobId) {
+  markRunning(jobId);           // short TX 1
+  CountyPayload payload = countyClient.fetch(jobId); // no TX
+  saveResult(jobId, payload);   // short TX 2
+}</pre>
+  <p><strong>Propagation cheat sheet:</strong> REQUIRED (default), REQUIRES_NEW (suspend current), NESTED (savepoint), SUPPORTS (use TX if present), NOT_SUPPORTED (suspend), MANDATORY (must already have TX), NEVER.</p>
+  <p><strong>Isolation (MySQL InnoDB default REPEATABLE READ):</strong> READ_UNCOMMITTED, READ_COMMITTED, REPEATABLE_READ, SERIALIZABLE. Interview answer: default is usually enough; for “read committed latest status” you may set READ_COMMITTED on that service method. Know dirty/non-repeatable/phantom reads by name.</p>
+
+  <h2>8. save() vs persist vs merge — and why save() is tricky</h2>
+  <ul>
+    <li><strong>persist:</strong> new entity, becomes managed, insert on flush. Id may be assigned immediately with IDENTITY.</li>
+    <li><strong>merge:</strong> copy state of a detached entity onto a managed one; returns the managed instance (the object you passed may still be detached).</li>
+    <li><strong>Spring Data save():</strong> if id is null → persist; if id is set → merge (SimpleJpaRepository). Passing a new object with a pre-set id can merge incorrectly.</li>
+  </ul>
+  <p>For updates inside a TX: load entity, mutate fields, let dirty checking flush. Do not <code>new TaxJob()</code> and save unless it is a true insert.</p>
+  <p><strong>saveAndFlush / flush:</strong> force SQL now (need generated id, or must see rows in same TX before a native query).</p>
+  <p><strong>delete vs deleteInBatch:</strong> batch skips some lifecycle callbacks. Know <code>deleteAllInBatch</code> is faster and less safe.</p>
+
+  <h2>9. Pagination, sorting, projections</h2>
+  <pre>Pageable page = PageRequest.of(0, 50, Sort.by("createdAt").ascending());
+Page&lt;TaxJob&gt; page = repo.findByStatus(JobStatus.QUEUED, page);</pre>
+  <ul>
+    <li><code>Page</code> — content + total count (extra COUNT query). Costly on large tables.</li>
+    <li><code>Slice</code> — hasNext, no total count. Better for infinite scroll / job workers.</li>
+    <li>Keyset pagination (<code>WHERE id &gt; :lastId LIMIT n</code>) beats OFFSET on huge job tables.</li>
+    <li><strong>Interface projection:</strong> <code>interface JobView { Long getId(); String getCountyCode(); }</code></li>
+    <li><strong>Class DTO constructor JPQL:</strong> <code>select new com.app.JobDto(j.id, j.status) from TaxJob j</code></li>
+  </ul>
+
+  <h2>10. SQL tuning with JPA (your “query optimization” skill)</h2>
+  <p>JPA does not replace SQL. Interview story: find slow API → enable SQL logging / p6spy / slow query log → EXPLAIN → add index → rewrite query or fetch join.</p>
+  <ul>
+    <li>Index columns used in WHERE/JOIN: <code>status</code>, <code>county_code</code>, <code>(status, created_at)</code> for worker pickup.</li>
+    <li>Avoid <code>SELECT *</code> via entity when UI needs 3 columns — use DTO.</li>
+    <li>Do not filter collections in memory after <code>findAll()</code>.</li>
+    <li><code>hibernate.jdbc.batch_size</code> (e.g. 20–50) for bulk inserts of results; IDENTITY can limit batch insert effectiveness on MySQL.</li>
+    <li><code>@Modifying</code> + <code>@Query</code> update/delete must run inside a transaction; consider <code>clearAutomatically</code> so persistence context does not serve stale entities.</li>
+    <li>Show SQL: <code>spring.jpa.show-sql</code> is crude; prefer logging <code>org.hibernate.SQL</code> + bind parameters in non-prod.</li>
+  </ul>
+  <pre>@Modifying(clearAutomatically = true)
+@Query("update TaxJob j set j.status = :to where j.status = :from and j.id = :id")
+int transition(@Param("id") Long id, @Param("from") JobStatus from, @Param("to") JobStatus to);</pre>
+  <p>Use the returned int to implement optimistic “claim this job” (0 rows = another worker took it).</p>
+
+  <h2>11. Concurrency for job workers</h2>
+  <ul>
+    <li><strong>Optimistic @Version:</strong> two threads update same job → one fails → retry.</li>
+    <li><strong>Pessimistic:</strong> <code>@Lock(LockModeType.PESSIMISTIC_WRITE)</code> + <code>findById</code> → <code>SELECT ... FOR UPDATE</code>. Holds row lock for the TX — keep TX tiny.</li>
+    <li><strong>Claim pattern:</strong> <code>UPDATE tax_job SET status='RUNNING', worker=? WHERE id=? AND status='QUEUED'</code>. Check affected rows = 1.</li>
+  </ul>
+  <p>This pairs with Kafka: Kafka delivers the job id; DB is the source of truth for status so duplicate messages do not double-scrape.</p>
+
+  <h2>12. Auditing, validation, converters</h2>
+  <ul>
+    <li><code>@CreatedDate</code> / <code>@LastModifiedDate</code> with <code>@EnableJpaAuditing</code> and <code>AuditorAware</code> for createdBy.</li>
+    <li><code>@Convert</code> for custom types (JSON column if you store county raw payload — or keep JSON in TEXT and parse in code).</li>
+    <li>Bean Validation on entities (<code>@NotNull</code>) runs on persist if enabled; still validate in API layer.</li>
+  </ul>
+
+  <h2>13. Testing</h2>
+  <ul>
+    <li><code>@DataJpaTest</code> — slices JPA, in-memory or Testcontainers MySQL. Prefer Testcontainers if dialect/SQL is MySQL-specific.</li>
+    <li>Test query methods and modifying native SQL, not just entity mapping.</li>
+    <li>Assert transactional rollback: method throws → row not committed.</li>
+  </ul>
+
+  <h2>14. Common exceptions (name them)</h2>
+  <table>
+    <tr><th>Exception</th><th>Typical cause</th></tr>
+    <tr><td>LazyInitializationException</td><td>Lazy collection after TX closed</td></tr>
+    <tr><td>OptimisticLockException</td><td>@Version conflict</td></tr>
+    <tr><td>ConstraintViolationException</td><td>NOT NULL / unique / FK</td></tr>
+    <tr><td>DataIntegrityViolationException</td><td>Spring wrap of constraint errors</td></tr>
+    <tr><td>TransientObjectException</td><td>Saving relation to unsaved entity without cascade</td></tr>
+    <tr><td>NonUniqueResultException</td><td>getSingleResult / findOne got 2 rows</td></tr>
+    <tr><td>TransactionSystemException</td><td>Commit failed (often nested validation)</td></tr>
+  </table>
+
+  <h2 class="page-break">15. Interview Q&amp;A (practice out loud)</h2>
+  <p class="q">Q1. JPA vs Hibernate vs Spring Data JPA?</p>
+  <p>JPA = spec. Hibernate = implementation. Spring Data JPA = repositories + query generation + Spring TX. I used all three: annotations/entities (JPA), Hibernate as provider, JpaRepository for jobs and results.</p>
+  <p class="q">Q2. What is a persistence context?</p>
+  <p>Session of managed entities for a transaction. Identity guarantee, dirty checking, delayed SQL until flush/commit.</p>
+  <p class="q">Q3. Why keep transactions short around county I/O?</p>
+  <p>County HTTP/Selenium can take seconds to minutes. A TX holds a pool connection and can hold locks. We persist state, commit, call county, then persist result in a new TX.</p>
+  <p class="q">Q4. Lazy vs Eager?</p>
+  <p>Lazy loads on access. Eager loads immediately (joins or extra queries). Default ManyToOne is Eager — I set Lazy and fetch explicitly when needed to avoid N+1.</p>
+  <p class="q">Q5. How do you fix N+1?</p>
+  <p>join fetch or @EntityGraph for the use case; DTO projection for APIs; never findAll then lazy-walk collections in a loop.</p>
+  <p class="q">Q6. save() on a managed entity?</p>
+  <p>Unnecessary if already loaded in the same TX. Mutate fields; flush on commit. save() on detached with id typically merge.</p>
+  <p class="q">Q7. How does @Transactional work?</p>
+  <p>Spring AOP proxy. Public method, called from another bean. Runtime exceptions roll back by default. I put it on services, not controllers or repositories (repos are already transactional for their methods, but business TX belongs in service).</p>
+  <p class="q">Q8. Self-invocation?</p>
+  <p>Calling <code>this.method()</code> inside the same class does not go through the proxy, so @Transactional is ignored. Extract to another bean or use AspectJ (we used another service bean).</p>
+  <p class="q">Q9. JPQL vs native?</p>
+  <p>JPQL uses entity model. Native when we need MySQL-specific SQL, hints, or a query we already EXPLAINed. Native is more brittle across schema changes.</p>
+  <p class="q">Q10. How did you tune queries?</p>
+  <p>Logged SQL, EXPLAIN on MySQL, composite indexes for worker pickup (status + created_at), pagination instead of loading all jobs, avoided SELECT * via DTO for list APIs.</p>
+  <p class="q">Q11. First-level vs second-level cache?</p>
+  <p>L1 = persistence context, mandatory, per session. L2 = optional shared cache across sessions (rarely enabled unless read-heavy reference data). I did not rely on L2 for job status (must be fresh).</p>
+  <p class="q">Q12. How to claim a job safely with two instances?</p>
+  <p>Conditional UPDATE ... WHERE status=QUEUED, check rows=1; or PESSIMISTIC_WRITE in a very short TX. Kafka offset is not enough alone if we need exactly-once side effects.</p>
+  <p class="q">Q13. CascadeType.ALL danger?</p>
+  <p>Deleting a parent can delete children. Cascading persist of a shared ManyToOne can insert duplicates. Use cascade only where the parent owns the lifecycle.</p>
+  <p class="q">Q14. equals/hashCode on entities?</p>
+  <p>Do not use generated id before persist (id is null). Prefer business key, or id only after assigned, and be careful with Sets. Lombok @Data on entities is a common bug (lazy collections in hashCode).</p>
+  <p class="q">Q15. What is dirty checking?</p>
+  <p>Hibernate snapshots entity state; at flush it diffs and emits UPDATE only for changed columns (or all columns depending on dynamic-update).</p>
+  <p class="q">Q16. @Modifying queries?</p>
+  <p>Bulk JPQL/native UPDATE/DELETE. They skip some entity lifecycle and can leave L1 stale — use clearAutomatically and run in a TX.</p>
+  <p class="q">Q17. Pagination COUNT problem?</p>
+  <p>Page executes a count query which can be slow. Use Slice or keyset pagination for workers. For admin UI, count may be acceptable with indexes.</p>
+  <p class="q">Q18. How do you map JSON/XML from counties?</p>
+  <p>Parse in adapter (Jackson / XML mapper) into a certificate DTO, then map fields onto JPA entities. Optionally store raw payload in a TEXT/JSON column for replay. Do not persist unbounded HTML as a graph of entities.</p>
+  <p class="q">Q19. Spring Boot auto-config?</p>
+  <p>DataSource, EntityManagerFactory, transaction manager, repository scan. I set dialect via MySQL driver, ddl-auto typically validate/none in prod (never update/create in production).</p>
+  <p class="q">Q20. ddl-auto?</p>
+  <p><code>none</code> or <code>validate</code> in prod. Flyway/Liquibase for migrations (if they ask and you did not use it, say “schema owned by DBA/scripts; Hibernate validate”). Do not claim Flyway unless you used it.</p>
+
+  <h2>16. 2-day study plan for this topic</h2>
+  <p><strong>Half-day 1:</strong> Entity + repository + derived queries. Draw your TaxJob / TaxResult tables. Write 5 method names you would put on the repo.</p>
+  <p><strong>Half-day 2:</strong> @Transactional story (short TX vs county I/O). Explain out loud for 3 minutes.</p>
+  <p><strong>Half-day 3:</strong> Lazy, N+1, join fetch. Sketch 1 bad loop and 1 fixed query.</p>
+  <p><strong>Half-day 4:</strong> Recite Q1–Q20. SQL EXPLAIN + index on (status, created_at). Claim-job UPDATE pattern.</p>
+
+  <h2>17. Honest gaps (do not oversell)</h2>
+  <ul>
+    <li>If you did not use Criteria/Specification, say “derived + JPQL + native for hot paths.”</li>
+    <li>If no Flyway, say schema via scripts / team process.</li>
+    <li>If no L2 cache, say so — it is not required for this domain.</li>
+    <li>Spring Data JPA is not “I never wrote SQL.” Your resume also says SQL development — that is a strength.</li>
+  </ul>
+
+  <p class="footer-note">Next topic: Spring Security (API authn/authz on the tax-inquiry services). Keep this PDF as the JPA baseline; interviews will combine JPA + transactions + MySQL in one question.</p>
+</body>
+</html>
