@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prakash Kumar Behera — Java Resume</title>
+  <style>
+    :root {
+      --navy: #1b365d;
+      --ink: #1a1a1a;
+      --muted: #444;
+      --line: #c5cdd6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font: 13.5px/1.45 "Segoe UI", Calibri, Arial, sans-serif;
+      background: #e8edf2;
+    }
+    .page {
+      max-width: 820px;
+      margin: 24px auto;
+      background: #fff;
+      padding: 0 0 28px;
+      box-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
+    }
+    header {
+      background: var(--navy);
+      color: #fff;
+      padding: 22px 32px 18px;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 26px;
+      letter-spacing: 0.4px;
+      font-weight: 700;
+    }
+    .headline {
+      margin: 0 0 8px;
+      font-size: 13.5px;
+      opacity: 0.95;
+    }
+    .meta {
+      margin: 0;
+      font-size: 12.5px;
+      opacity: 0.92;
+    }
+    .meta a { color: #d6e4f5; }
+    main { padding: 18px 32px 0; }
+    h2 {
+      margin: 16px 0 8px;
+      font-size: 13px;
+      letter-spacing: 0.8px;
+      color: var(--navy);
+      border-bottom: 1.5px solid var(--line);
+      padding-bottom: 3px;
+      text-transform: uppercase;
+    }
+    p { margin: 0 0 8px; }
+    .job { margin-bottom: 12px; }
+    .job-title {
+      font-weight: 700;
+      color: var(--navy);
+    }
+    .job-dates {
+      float: right;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 12.5px;
+    }
+    ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+    }
+    li { margin-bottom: 5px; }
+    .keywords { color: var(--muted); font-size: 12.5px; }
+    @media print {
+      body { background: #fff; }
+      .page { margin: 0; box-shadow: none; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <article class="page">
+    <header>
+      <h1>Prakash Kumar Behera</h1>
+      <p class="headline">Principal Software Engineer | Java | Spring Boot | Microservices | Kubernetes | GCP</p>
+      <p class="meta">
+        Hyderabad, Telangana | +91 7008101056 |
+        <a href="mailto:pk.behera9510@gmail.com">pk.behera9510@gmail.com</a> |
+        Notice: 2 months<br>
+        LinkedIn:
+        <a href="https://linkedin.com/in/prakash-kumar-behera-42b99a364">linkedin.com/in/prakash-kumar-behera-42b99a364</a>
+      </p>
+    </header>
+    <main>
+      <h2>Professional Summary</h2>
+      <p>
+        Principal Software Engineer with 7.8 years of experience designing Java Spring Boot microservices
+        for U.S. title-insurance tax investigation. Build synchronous REST/XML APIs and asynchronous job
+        pipelines (Pub/Sub, workers) that collect county property-tax data via HTTP clients and Selenium,
+        persist results with Spring Data JPA and MySQL, secure the certificate client with Spring Security,
+        and run services on Kubernetes (GKE) with GCP Cloud SQL, Cloud Storage, and Secret Manager.
+      </p>
+
+      <h2>Technical Skills</h2>
+      <p><strong>Languages:</strong> Java, Java 8, Java 11, Java 17, SQL, XML, JSON</p>
+      <p>
+        <strong>Spring / microservices:</strong> Spring Core, IoC, DI, AOP, Spring Boot, Spring MVC, REST API,
+        Spring Data JPA, Hibernate, Spring Security, JWT, Microservices, Synchronous APIs, Asynchronous
+        processing, CompletableFuture
+      </p>
+      <p>
+        <strong>Cloud / DevOps:</strong> GCP, GKE, Cloud Run, Cloud SQL, Pub/Sub, Cloud Storage, Secret Manager,
+        IAM, Cloud Logging, Kubernetes, Docker, Pod, Deployment, Service, ConfigMap, liveness probe, readiness probe
+      </p>
+      <p>
+        <strong>Data / integration:</strong> MySQL, Apache HttpClient, Selenium WebDriver, HTML parsing, JSON parsing,
+        Maven, Git, Jira, Agile, 2Captcha, web scraping APIs
+      </p>
+
+      <h2>Professional Experience</h2>
+      <div class="job">
+        <div>
+          <span class="job-dates">May 2020 – Present | Hyderabad, Telangana</span>
+          <div class="job-title">Principal Software Engineer | First American India Pvt. Ltd.</div>
+        </div>
+        <ul>
+          <li>Designed Spring Boot microservices for the tax-inquiry platform used in U.S. title insurance: Tax Inquiry service, Screenshot service, and county-adapter workers sharing one XML contract for certificate generation.</li>
+          <li>Used Spring Core IoC/DI to register county adapters as beans (HTTP client vs Selenium vs vendor API) so routing is configuration-driven.</li>
+          <li>Exposed synchronous REST APIs (JSON in, XML out) for interactive parcel lookups and asynchronous processing (202 + job id, Pub/Sub workers) for Selenium-heavy counties and screenshot batches.</li>
+          <li>Persisted jobs and tax results in MySQL using Spring Data JPA/Hibernate with short @Transactional boundaries so county I/O never holds a database connection.</li>
+          <li>Secured microservice APIs with Spring Security (stateless JWT / client credentials) for the certificate application; Spring Boot Actuator health endpoints for Kubernetes probes.</li>
+          <li>Deployed on GCP: GKE Deployments and Services for API and Selenium workers, Cloud SQL (MySQL), Pub/Sub for async commands, Cloud Storage for screenshot evidence, Secret Manager for vendor keys, Cloud Logging with jobId correlation.</li>
+          <li>Integrated licensed 2Captcha and third-party scraping APIs for Google reCAPTCHA and Cloudflare challenges; retries, Pub/Sub dead-letter, and per-county failure isolation.</li>
+        </ul>
+      </div>
+      <div class="job">
+        <div>
+          <span class="job-dates">Dec 2018 – Apr 2020 | India</span>
+          <div class="job-title">Software Engineer | Achala IT Solutions Pvt. Ltd.</div>
+        </div>
+        <ul>
+          <li>Developed Java and Spring Core backend modules and REST/XML integrations for client deliveries.</li>
+          <li>Implemented SQL on relational databases; supported Agile releases, defect fixes, and production support.</li>
+          <li>Built HTTP API consumers/producers and processed XML/JSON payloads across application layers.</li>
+        </ul>
+      </div>
+
+      <h2>Education</h2>
+      <p>B.Tech, C.V. Raman College of Engineering (CVRCE), Bhubaneswar</p>
+      <p>Total experience: 7.8 years | Notice period: 2 months</p>
+
+      <h2>Keywords</h2>
+      <p class="keywords">
+        Java, Spring Core, Spring Boot, Spring MVC, Spring Data JPA, Hibernate, Spring Security, Microservices,
+        REST, XML, JSON, Kubernetes, Docker, GCP, GKE, Cloud SQL, Pub/Sub, Cloud Storage, Cloud Run,
+        Secret Manager, MySQL, Maven, Selenium, HttpClient, Synchronous, Asynchronous
+      </p>
+    </main>
+  </article>
+</body>
+</html>
